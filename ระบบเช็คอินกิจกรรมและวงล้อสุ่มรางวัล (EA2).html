@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>เช็คอินกิจกรรม & วงล้อสุ่มรางวัลพนักงาน (EA2)</title>
+  <!-- โหลด Google Fonts: Noto Sans Thai และ Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+Thai:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- โหลด Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- โหลด QRCode.js สำหรับสร้าง QR Code เช็คอินจริง -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans Thai"', 'Inter', 'system-ui', 'sans-serif'],
+          },
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+      min-height: 100vh;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.6); }
+    .wheel-pointer {
+      width: 0;
+      height: 0;
+      border-left: 16px solid transparent;
+      border-right: 16px solid transparent;
+      border-top: 32px solid #facc15;
+      filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55));
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.92); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    /* ปรับการพิมพ์ให้แสดงเฉพาะป้าย QR Code */
+    @media print {
+      body { background: #ffffff !important; color: #0f172a !important; }
+      header, .stats-bar, .no-print, #tab-checkin, #tab-wheel, #tab-settings, #modalOverlay { display: none !important; }
+      #tab-qr { display: block !important; }
+      #qrPrintArea {
+        border: 3px solid #0f172a !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
+        box-shadow: none !important;
+        margin: 0 auto !important;
+        max-width: 520px !important;
+        padding: 36px !important;
+      }
+      #qrPrintArea .print-muted { color: #334155 !important; }
+      #qrContainer img, #qrContainer canvas { margin: 0 auto !important; }
+    }
+  </style>
+</head>
+<body class="text-slate-100 antialiased selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- ส่วนหัว (Sticky Header) -->
+  <header class="sticky top-0 z-30 border-b border-slate-400/20 bg-slate-900/80 backdrop-blur-md">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <div class="flex items-center gap-2.5 font-bold text-base sm:text-lg tracking-tight">
+        <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/20 text-xl ring-1 ring-sky-400/40">🎯</span>
+        <span>ระบบเช็คอินกิจกรรม &amp; วงล้อสุ่มรางวัล <span class="text-sky-400">(EA2)</span></span>
+      </div>
+
+      <!-- ปุ่มสลับแท็บ -->
+      <nav class="flex flex-wrap gap-2" aria-label="เมนูหลัก">
+        <button data-tab="checkin" class="tab-btn rounded-xl border border-sky-400 bg-sky-400 px-3.5 py-2 text-sm font-bold text-slate-950 shadow-sm transition active:scale-95">
+          📱 เช็คอินมือถือ
+        </button>
+        <button data-tab="qr" class="tab-btn rounded-xl border border-slate-400/20 bg-slate-800 px-3.5 py-2 text-sm font-semibold text-slate-100 transition hover:bg-slate-700 active:scale-95">
+          📲 QR Code เช็คอิน
+        </button>
+        <button data-tab="wheel" class="tab-btn rounded-xl border border-slate-400/20 bg-slate-800 px-3.5 py-2 text-sm font-semibold text-slate-100 transition hover:bg-slate-700 active:scale-95">
+          🎡 วงล้อสุ่มรางวัล
+        </button>
+        <button data-tab="settings" class="tab-btn rounded-xl border border-slate-400/20 bg-slate-800 px-3.5 py-2 text-sm font-semibold text-slate-100 transition hover:bg-slate-700 active:scale-95">
+          ⚙️ ตั้งค่า / Sync
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-6xl px-4 py-5 pb-14">
+    <!-- แถบสรุปสถิติ 4 ช่อง -->
+    <section class="stats-bar mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div class="rounded-2xl border border-slate-400/20 bg-slate-800/80 p-4 shadow-lg backdrop-blur">
+        <div class="text-xs sm:text-sm text-slate-400">พนักงานทั้งหมดในฐานข้อมูล</div>
+        <div id="statTotal" class="mt-1 text-2xl sm:text-3xl font-extrabold text-slate-100">45</div>
+      </div>
+      <div class="rounded-2xl border border-slate-400/20 bg-slate-800/80 p-4 shadow-lg backdrop-blur">
+        <div class="text-xs sm:text-sm text-slate-400">เช็คอินแล้ว</div>
+        <div id="statChecked" class="mt-1 text-2xl sm:text-3xl font-extrabold text-emerald-400">0</div>
+      </div>
+      <div class="rounded-2xl border border-slate-400/20 bg-slate-800/80 p-4 shadow-lg backdrop-blur">
+        <div class="text-xs sm:text-sm text-slate-400">ผู้มีสิทธิ์ในวงล้อ</div>
+        <div id="statPool" class="mt-1 text-2xl sm:text-3xl font-extrabold text-sky-400">0</div>
+      </div>
+      <div class="rounded-2xl border border-slate-400/20 bg-slate-800/80 p-4 shadow-lg backdrop-blur">
+        <div class="text-xs sm:text-sm text-slate-400">ผู้ได้รับรางวัลแล้ว</div>
+        <div id="statWinners" class="mt-1 text-2xl sm:text-3xl font-extrabold text-yellow-400">0</div>
+      </div>
+    </section>
+
+    <!-- แท็บ 1: เช็คอินมือถือ -->
+    <section id="tab-checkin" class="tab-panel animate-pop">
+      <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <!-- ฟอร์มเช็คอิน -->
+        <div class="lg:col-span-5 rounded-2xl border border-slate-400/20 bg-slate-800/90 p-5 shadow-xl">
+          <div class="mb-4 flex items-center justify-between gap-2">
+            <h2 class="flex items-center gap-2 text-lg font-bold text-slate-100">
+              <span>📱</span> ฟอร์มเช็คอินพนักงาน
+            </h2>
+            <span id="deviceIdBadge" class="rounded-lg bg-slate-900/80 px-2 py-1 text-[11px] font-mono text-slate-400 ring-1 ring-slate-400/20">ID: ...</span>
+          </div>
+
+          <!-- การ์ดแจ้งเตือนเมื่อเครื่องนี้ถูกล็อก (Device Lock) -->
+          <div id="deviceLockBanner" class="mb-4 hidden rounded-2xl border border-amber-400/50 bg-amber-500/15 p-4 text-amber-100 shadow-inner">
+            <div class="flex items-start gap-3">
+              <span class="text-2xl leading-none">🔒</span>
+              <div>
+                <div class="font-bold text-amber-300">เครื่องนี้ถูกใช้เช็คอินไปแล้ว</div>
+                <p id="deviceLockText" class="mt-1 text-sm leading-relaxed text-amber-100/90"></p>
+                <div class="mt-2 text-xs text-amber-200/80">
+                  หากต้องการทดสอบหลายรหัสจากเครื่องนี้ กรุณาไปที่แท็บ <b>⚙️ ตั้งค่า / Sync</b> เพื่อปลดล็อกเครื่อง (สำหรับแอดมิน)
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ฟอร์มกรอกรหัส -->
+          <div id="checkinFormArea">
+            <label for="empIdInput" class="mb-1.5 block text-sm font-medium text-slate-300">
+              กรอกรหัสพนักงาน (เช่น 750167)
+            </label>
+            <input
+              id="empIdInput"
+              type="text"
+              list="empIdList"
+              placeholder="พิมพ์รหัสพนักงานหรือเลือกจากรายการ..."
+              autocomplete="off"
+              class="mb-3 w-full rounded-xl border border-slate-400/25 bg-slate-900 px-4 py-3 text-base text-slate-100 placeholder-slate-500 outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-400/30 disabled:cursor-not-allowed disabled:opacity-50"
+            />
+            <datalist id="empIdList"></datalist>
+
+            <div id="empPreview" class="mb-4 min-h-[88px] rounded-xl border border-dashed border-sky-400/45 bg-slate-900/75 p-3.5 transition">
+              <div class="text-sm text-slate-400">ระบบจะตรวจสอบชื่อ แผนก และตำแหน่งอัตโนมัติเมื่อพิมพ์รหัสพนักงาน</div>
+            </div>
+
+            <button
+              id="btnCheckin"
+              class="w-full rounded-xl bg-emerald-500 px-4 py-3.5 text-base font-extrabold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-slate-600 disabled:text-slate-300 disabled:shadow-none"
+            >
+              ยืนยันการเช็คอิน
+            </button>
+          </div>
+
+          <div id="checkinMsg" class="mt-3 hidden rounded-xl px-3.5 py-2.5 text-sm font-medium"></div>
+
+          <!-- ปุ่มเครื่องมือเสริม -->
+          <div class="mt-4 flex flex-wrap gap-2">
+            <button id="btnDemoCheckin" class="flex-1 rounded-xl bg-slate-700 px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-100 transition hover:bg-slate-600 active:scale-95">
+              จำลองเช็คอิน 10 คน (ทดสอบ)
+            </button>
+            <button id="btnExportCsv" class="rounded-xl bg-sky-500/20 border border-sky-400/40 px-3 py-2.5 text-xs sm:text-sm font-semibold text-sky-300 transition hover:bg-sky-500/30 active:scale-95">
+              ดาวน์โหลด CSV
+            </button>
+            <button id="btnResetCheckin" class="rounded-xl border border-red-500/40 bg-red-500/15 px-3 py-2.5 text-xs sm:text-sm font-semibold text-red-300 transition hover:bg-red-500/25 active:scale-95">
+              ล้างข้อมูลเช็คอิน
+            </button>
+          </div>
+        </div>
+
+        <!-- ตารางรายชื่อพนักงานทั้งหมด -->
+        <div class="lg:col-span-7 rounded-2xl border border-slate-400/20 bg-slate-800/90 p-5 shadow-xl">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-lg font-bold text-slate-100">📋 รายชื่อพนักงานทั้งหมด (45 คน)</h2>
+            <span id="tableCountBadge" class="rounded-full bg-slate-700 px-2.5 py-1 text-xs font-semibold text-slate-300">แสดง 45 รายการ</span>
+          </div>
+
+          <input
+            id="searchTable"
+            type="text"
+            placeholder="ค้นหารหัสพนักงาน / ชื่อ / แผนก / ตำแหน่ง..."
+            class="mb-3 w-full rounded-xl border border-slate-400/25 bg-slate-900 px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-400/30"
+          />
+
+          <div class="max-h-[440px] overflow-x-auto overflow-y-auto rounded-xl border border-slate-400/15">
+            <table class="w-full border-collapse text-left text-sm">
+              <thead class="sticky top-0 z-10 bg-slate-950/95 text-sky-400">
+                <tr>
+                  <th class="px-3 py-2.5 font-semibold">รหัส</th>
+                  <th class="px-3 py-2.5 font-semibold">ชื่อ-นามสกุล</th>
+                  <th class="px-3 py-2.5 font-semibold hidden sm:table-cell">แผนก</th>
+                  <th class="px-3 py-2.5 font-semibold text-right sm:text-left">สถานะ</th>
+                </tr>
+              </thead>
+              <tbody id="empTableBody" class="divide-y divide-slate-400/15"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- แท็บ 2: QR Code เช็คอิน -->
+    <section id="tab-qr" class="tab-panel hidden animate-pop">
+      <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <!-- ตั้งค่า URL สำหรับ QR -->
+        <div class="no-print lg:col-span-5 rounded-2xl border border-slate-400/20 bg-slate-800/90 p-5 shadow-xl">
+          <h2 class="mb-2 text-lg font-bold text-slate-100">📲 ตั้งค่าลิงก์สำหรับ QR Code</h2>
+          <p class="mb-4 text-sm text-slate-400 leading-relaxed">
+            ระบบจะดึงลิงก์ปัจจุบันและต่อ <code class="rounded bg-slate-900 px-1.5 py-0.5 text-sky-300">?mode=checkin</code> ให้อัตโนมัติเพื่อให้พนักงานสแกนแล้วเปิดหน้าเช็คอินทันที
+            หากอัปโหลดไฟล์นี้ขึ้น GitHub Pages / Netlify สามารถวาง URL จริงเพื่อสร้าง QR ใหม่ได้
+          </p>
+
+          <label for="qrUrlInput" class="mb-1.5 block text-sm font-medium text-slate-300">URL เป้าหมายของหน้าเช็คอิน</label>
+          <input
+            id="qrUrlInput"
+            type="url"
+            placeholder="https://example.com/index.html?mode=checkin"
+            class="mb-3 w-full rounded-xl border border-slate-400/25 bg-slate-900 px-4 py-3 text-sm text-slate-100 placeholder-slate-500 outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-400/30"
+          />
+
+          <div class="flex flex-wrap gap-2">
+            <button id="btnGenerateQr" class="flex-1 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-sky-400 active:scale-95">
+              สร้าง / อัปเดต QR
+            </button>
+            <button id="btnResetQrUrl" class="rounded-xl bg-slate-700 px-3.5 py-2.5 text-sm font-semibold text-slate-100 transition hover:bg-slate-600 active:scale-95">
+              ใช้ลิงก์ปัจจุบัน
+            </button>
+          </div>
+
+          <div class="mt-4 rounded-xl border border-slate-400/15 bg-slate-900/60 p-3.5 text-xs text-slate-300 space-y-1.5">
+            <div class="font-bold text-sky-300">🛡️ การป้องกันการโกงเช็คอินที่เปิดใช้งานอยู่</div>
+            <div>• ห้ามเช็คอินซ้ำรหัสพนักงานเดิม</div>
+            <div>• ล็อก 1 เครื่องต่อ 1 รหัสพนักงาน (Device Lock)</div>
+            <div>• ส่ง Device ID ไปตรวจสอบซ้ำที่ Google Sheets (เมื่อเชื่อมต่อ URL)</div>
+          </div>
+
+          <div id="qrMsg" class="mt-3 hidden rounded-xl px-3.5 py-2.5 text-sm font-medium"></div>
+        </div>
+
+        <!-- พื้นที่แสดงผล & พิมพ์ป้าย QR -->
+        <div class="lg:col-span-7 flex flex-col items-center justify-center">
+          <div id="qrPrintArea" class="w-full max-w-lg rounded-3xl border border-slate-400/25 bg-slate-800/95 p-6 sm:p-8 text-center shadow-2xl">
+            <div class="inline-flex items-center gap-2 rounded-full bg-sky-500/20 px-3.5 py-1 text-xs font-bold text-sky-300 ring-1 ring-sky-400/40">
+              🎯 กิจกรรมพนักงาน EA2
+            </div>
+            <h3 class="mt-3 text-2xl font-extrabold tracking-tight">สแกนเพื่อเช็คอินเข้าร่วมกิจกรรม</h3>
+            <p class="print-muted mt-1 text-sm text-slate-400">ใช้มือถือของท่านสแกน QR Code ด้านล่าง (1 เครื่อง ต่อ 1 รหัสพนักงานเท่านั้น)</p>
+
+            <div class="my-6 flex items-center justify-center">
+              <div id="qrContainer" class="rounded-2xl bg-white p-4 shadow-xl ring-4 ring-sky-400/20"></div>
+            </div>
+
+            <div id="qrUrlDisplay" class="print-muted break-all rounded-xl bg-slate-900/70 px-3 py-2 text-xs font-mono text-sky-300"></div>
+
+            <div class="no-print mt-5 flex flex-wrap justify-center gap-2.5">
+              <button id="btnCopyQrLink" class="rounded-xl bg-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-100 transition hover:bg-slate-600 active:scale-95">
+                📋 คัดลอกลิงก์เช็คอิน
+              </button>
+              <button id="btnDownloadQr" class="rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-emerald-400 active:scale-95">
+                ⬇️ ดาวน์โหลด QR (PNG)
+              </button>
+              <button id="btnPrintQr" class="rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-400 active:scale-95">
+                🖨️ พิมพ์ป้าย QR Code
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- แท็บ 3: วงล้อสุ่มรางวัล -->
+    <section id="tab-wheel" class="tab-panel hidden animate-pop">
+      <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <div class="lg:col-span-6 flex flex-col items-center rounded-2xl border border-slate-400/20 bg-slate-800/90 p-5 shadow-xl">
+          <h2 class="mb-3 text-center text-lg font-bold text-slate-100">
+            🎡 วงล้อสุ่มตามรหัสพนักงานที่เช็คอิน
+          </h2>
+          <div class="wheel-pointer z-10 -mb-5"></div>
+          <div class="w-full max-w-[420px] aspect-square flex items-center justify-center">
+            <canvas id="wheelCanvas" class="h-full w-full rounded-full shadow-2xl shadow-slate-950/80"></canvas>
+          </div>
+          <label class="mt-4 flex cursor-pointer items-center gap-2.5 rounded-xl bg-slate-900/60 px-4 py-2.5 text-sm text-slate-200 ring-1 ring-slate-400/20">
+            <input id="excludeWinners" type="checkbox" checked class="h-4 w-4 accent-sky-400 rounded" />
+            <span>ตัดรายชื่อผู้ที่ได้รางวัลออกจากการสุ่มรอบถัดไป</span>
+          </label>
+          <div class="mt-4 flex flex-wrap justify-center gap-3">
+            <button id="btnSpin" class="rounded-xl bg-gradient-to-r from-sky-400 to-indigo-400 px-7 py-3 text-base font-extrabold text-slate-950 shadow-lg shadow-sky-500/25 transition hover:brightness-110 active:scale-95">
+              🎲 สุ่มรางวัลเลย!
+            </button>
+            <button id="btnResetWinners" class="rounded-xl border border-slate-400/25 bg-slate-700 px-4 py-3 text-sm font-semibold text-slate-100 transition hover:bg-slate-600 active:scale-95">
+              รีเซ็ตผู้ชนะ
+            </button>
+          </div>
+        </div>
+
+        <div class="lg:col-span-6 rounded-2xl border border-slate-400/20 bg-slate-800/90 p-5 shadow-xl">
+          <h2 class="mb-3 text-lg font-bold text-slate-100">🏆 ผู้ได้รับรางวัล</h2>
+          <div id="winnerBanner" class="flex min-h-[120px] flex-col items-center justify-center rounded-2xl border border-yellow-400/50 bg-gradient-to-br from-yellow-400/15 via-slate-900/40 to-sky-400/15 p-5 text-center shadow-inner">
+            <div class="text-slate-400">ยังไม่มีการสุ่มรางวัล</div>
+          </div>
+          <h3 class="mb-2 mt-5 text-sm font-bold uppercase tracking-wide text-slate-300">ประวัติการรับรางวัล</h3>
+          <div class="max-h-[320px] overflow-x-auto overflow-y-auto rounded-xl border border-slate-400/15">
+            <table class="w-full border-collapse text-left text-sm">
+              <thead class="sticky top-0 z-10 bg-slate-950/95 text-sky-400">
+                <tr>
+                  <th class="px-3 py-2 font-semibold">#</th>
+                  <th class="px-3 py-2 font-semibold">รหัส</th>
+                  <th class="px-3 py-2 font-semibold">ชื่อ-นามสกุล</th>
+                  <th class="px-3 py-2 font-semibold hidden sm:table-cell">แผนก</th>
+                  <th class="px-3 py-2 font-semibold">เวลา</th>
+                </tr>
+              </thead>
+              <tbody id="winnerTableBody" class="divide-y divide-slate-400/15"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- แท็บ 4: ตั้งค่า / Sync -->
+    <section id="tab-settings" class="tab-panel hidden animate-pop">
+      <div class="space-y-5">
+        <!-- โหมดปลดล็อกเครื่องสำหรับแอดมิน -->
+        <div class="rounded-2xl border border-amber-400/30 bg-slate-800/90 p-6 shadow-xl">
+          <h2 class="mb-2 text-lg font-bold text-amber-300">🔓 ปลดล็อกเครื่องนี้ (สำหรับแอดมิน/ทดสอบ)</h2>
+          <p class="mb-3 text-sm text-slate-300">
+            สถานะเครื่องปัจจุบัน: <span id="adminDeviceStatus" class="font-bold text-emerald-400">ยังไม่ถูกล็อก</span>
+            <span class="ml-2 text-xs font-mono text-slate-400">(<span id="adminDeviceId"></span>)</span>
+          </p>
+          <div class="flex flex-wrap items-end gap-3">
+            <div class="w-full sm:w-64">
+              <label for="adminPinInput" class="mb-1.5 block text-xs font-medium text-slate-400">รหัสผ่านแอดมิน (ค่าเริ่มต้น: <code class="text-sky-300">1234</code>)</label>
+              <input
+                id="adminPinInput"
+                type="password"
+                placeholder="ใส่รหัสผ่าน 1234"
+                class="w-full rounded-xl border border-slate-400/25 bg-slate-900 px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/30"
+              />
+            </div>
+            <button id="btnUnlockDevice" class="rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-amber-300 active:scale-95">
+              ปลดล็อกเครื่องนี้
+            </button>
+          </div>
+          <div id="unlockMsg" class="mt-3 hidden rounded-xl px-3.5 py-2.5 text-sm font-medium"></div>
+        </div>
+
+        <!-- เชื่อมต่อ Google Sheets -->
+        <div class="rounded-2xl border border-slate-400/20 bg-slate-800/90 p-6 shadow-xl">
+          <h2 class="mb-2 text-lg font-bold text-slate-100">⚙️ เชื่อมต่อ Google Sheets (ตรวจรหัสซ้ำ &amp; Device ID ซ้ำข้ามเครื่อง)</h2>
+          <p class="mb-4 text-sm leading-relaxed text-slate-400">
+            ค่าเริ่มต้นระบบจะเก็บข้อมูลเช็คอินและ Device ID ไว้ในเบราว์เซอร์ (<code class="rounded bg-slate-900 px-1.5 py-0.5 text-sky-300">localStorage</code>)
+            หากต้องการใช้งานจริงหลายเครื่องพร้อมกันและป้องกันการล้างแคช/สลับเบราว์เซอร์ ให้วาง URL ของ <strong class="text-slate-200">Google Apps Script Web App</strong> ด้านล่าง
+          </p>
+
+          <label for="gasUrl" class="mb-1.5 block text-sm font-medium text-slate-300">Google Apps Script Web App URL</label>
+          <input
+            id="gasUrl"
+            type="url"
+            placeholder="https://script.google.com/macros/s/xxxxx/exec"
+            class="mb-4 w-full rounded-xl border border-slate-400/25 bg-slate-900 px-4 py-3 text-sm text-slate-100 placeholder-slate-500 outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-400/30"
+          />
+
+          <div class="flex flex-wrap gap-2.5">
+            <button id="btnSaveGas" class="rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-sky-400 active:scale-95">
+              บันทึก URL
+            </button>
+            <button id="btnSyncGas" class="rounded-xl border border-slate-400/25 bg-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-100 transition hover:bg-slate-600 active:scale-95">
+              ดึงข้อมูลล่าสุดจาก Sheet
+            </button>
+          </div>
+          <div id="gasMsg" class="mt-3 hidden rounded-xl px-3.5 py-2.5 text-sm font-medium"></div>
+
+          <!-- โค้ด Google Apps Script เวอร์ชันอัปเดต -->
+          <div class="mt-6">
+            <div class="mb-2 flex items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-sky-300">📄 โค้ด Google Apps Script (เวอร์ชันตรวจ Device ID + รหัสพนักงานซ้ำ)</h3>
+              <button id="btnCopyGasCode" class="rounded-lg bg-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-100 hover:bg-slate-600">
+                คัดลอกโค้ด
+              </button>
+            </div>
+            <pre id="gasCodeBlock" class="max-h-72 overflow-auto rounded-xl border border-slate-400/20 bg-slate-950 p-4 text-xs leading-relaxed text-emerald-300 font-mono">function doGet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const checkedIn = {};
+  const cSheet = ss.getSheetByName("Checkins");
+  if (cSheet && cSheet.getLastRow() > 1) {
+    cSheet.getRange(2, 1, cSheet.getLastRow() - 1, 5).getValues().forEach(([id, time]) => {
+      if (id) checkedIn[String(id)] = String(time);
+    });
+  }
+  const winners = [];
+  const wSheet = ss.getSheetByName("Winners");
+  if (wSheet && wSheet.getLastRow() > 1) {
+    wSheet.getRange(2, 1, wSheet.getLastRow() - 1, 4).getValues().forEach(([id, name, dept, time]) => {
+      if (id) winners.push({ id: String(id), name, dept, time: String(time) });
+    });
+  }
+  return ContentService.createTextOutput(JSON.stringify({ checkedIn, winners }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  const data = JSON.parse(e.postData.contents);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (data.action === "checkin") {
+    let sheet = ss.getSheetByName("Checkins");
+    if (!sheet) {
+      sheet = ss.insertSheet("Checkins");
+      sheet.appendRow(["ID", "Time", "Name", "Dept", "Device ID"]);
+    }
+    const lastRow = sheet.getLastRow();
+    if (lastRow > 1) {
+      const rows = sheet.getRange(2, 1, lastRow - 1, 5).getValues();
+      const dupId = rows.some(r => String(r[0]) === String(data.id));
+      const dupDevice = data.deviceId && rows.some(r => String(r[4]) === String(data.deviceId));
+      if (dupId) return ContentService.createTextOutput(JSON.stringify({ ok: false, reason: "DUPLICATE_ID" })).setMimeType(ContentService.MimeType.JSON);
+      if (dupDevice) return ContentService.createTextOutput(JSON.stringify({ ok: false, reason: "DUPLICATE_DEVICE" })).setMimeType(ContentService.MimeType.JSON);
+    }
+    sheet.appendRow([data.id, data.time, data.name, data.dept, data.deviceId || ""]);
+    return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
+  } else if (data.action === "winner") {
+    let sheet = ss.getSheetByName("Winners");
+    if (!sheet) {
+      sheet = ss.insertSheet("Winners");
+      sheet.appendRow(["ID", "Name", "Dept", "Time"]);
+    }
+    sheet.appendRow([data.id, data.name, data.dept, data.time]);
+    return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
+  }
+  return ContentService.createTextOutput(JSON.stringify({ ok: false })).setMimeType(ContentService.MimeType.JSON);
+}</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Custom Modal สำหรับยืนยันหรือแจ้งเตือน -->
+  <div id="modalOverlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
+    <div class="animate-pop w-full max-w-sm rounded-2xl border border-slate-400/25 bg-slate-800 p-5 shadow-2xl">
+      <h3 id="modalTitle" class="text-lg font-bold text-slate-100">แจ้งเตือน</h3>
+      <p id="modalMessage" class="mt-2 text-sm text-slate-300 leading-relaxed"></p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button id="modalCancelBtn" class="hidden rounded-xl bg-slate-700 px-4 py-2 text-sm font-semibold text-slate-100 hover:bg-slate-600">ยกเลิก</button>
+        <button id="modalConfirmBtn" class="rounded-xl bg-sky-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-sky-400">ตกลง</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ฐานข้อมูลพนักงาน EA2 ทั้ง 45 คน
+    const EMPLOYEES = [
+      {"id": "750167", "name": "นางสาว แสงสุรีย์ บุญช่วย", "dept": "Hub Outbound (EA2)", "role": "Hub Staff"},
+      {"id": "748601", "name": "นาย ตระการ วิโคตร", "dept": "Hub Sorting (EA2)", "role": "Hub Staff"},
+      {"id": "747193", "name": "นาย ศตวรรษ ภูมิพัฒน์", "dept": "Industrial Engineering (EA2)", "role": "Industrial Engineering Maintenance"},
+      {"id": "745988", "name": "นางสาว ธนาภา ศรีแก้ว", "dept": "Hub Outbound (EA2)", "role": "Hub Staff"},
+      {"id": "737928", "name": "นาย กิตติศักดิ์ เสริมวิเศษ", "dept": "Hub Outbound (EA2)", "role": "Hub Staff"},
+      {"id": "733064", "name": "นาย ศราวุธ เพชรสูงเนิน", "dept": "Hub Inbound (EA2)", "role": "Hub Staff"},
+      {"id": "732933", "name": "นางสาว หนึ่งหฤทัย ไชยวินิจ", "dept": "Hub Outbound (EA2)", "role": "Hub Staff"},
+      {"id": "732534", "name": "นางสาว บวรลักษณ์ ตรังคตระการ", "dept": "Hub Inbound (EA2)", "role": "Hub Staff"},
+      {"id": "728461", "name": "นางสาว พชรพรรณ อ่วมมั่น", "dept": "Hub Outbound (EA2)", "role": "Hub Staff"},
+      {"id": "728460", "name": "นางสาว ณัฐภัทร โกมล", "dept": "Hub Sorting (EA2)", "role": "Hub Staff"},
+      {"id": "725418", "name": "นางสาว รัตนา สุทธิดา", "dept": "Hub Inbound (EA2)", "role": "Hub Staff"},
+      {"id": "724967", "name": "นางสาว พิลาวรรณ เสริมสุข", "dept": "Hub Outbound (EA2)", "role": "Hub Staff"},
+      {"id": "724969", "name": "นาย ไพบูลย์  จันดีทม", "dept": "Hub Outbound (EA2)", "role": "Hub Staff"},
+      {"id": "724269", "name": "นางสาว ศิรภัสสร มีแสง", "dept": "Hub Inbound (EA2)", "role": "Hub Staff"},
+      {"id": "721998", "name": "นางสาว สุภัสสรา ครุพันธ์", "dept": "Hub Inbound (EA2)", "role": "Hub Staff"},
+      {"id": "721993", "name": "นางสาว วนิดา แซ่เติ้ง", "dept": "Hub Sorting (EA2)", "role": "Hub Staff"},
+      {"id": "716911", "name": "นางสาว อนงค์ แสนคำ", "dept": "Hub Sorting (EA2)", "role": "Hub Staff"},
+      {"id": "708144", "name": "นาย อานนท์ ลี้ไพโรจน์กุล", "dept": "Hub Inbound (EA2)", "role": "Hub Staff"},
+      {"id": "704024", "name": "นางสาว ภัทราภรณ์ มะหะหมัด", "dept": "Hub Outbound (EA2)", "role": "Hub Staff"},
+      {"id": "690459", "name": "นางสาว ภัณฑิรา สุริอาจ", "dept": "Hub Inbound (EA2)", "role": "Hub Staff"},
+      {"id": "690456", "name": "นาย ถาวร นามรส", "dept": "Hub Inbound (EA2)", "role": "Hub Staff Leader"},
+      {"id": "687349", "name": "นางสาว สุณิสา เข็มชาย", "dept": "Hub Sorting (EA2)", "role": "Hub Staff"},
+      {"id": "687327", "name": "นางสาว ชมพูนุช ทวิจิรไพศาล", "dept": "Hub Sorting (EA2)", "role": "Hub Staff"},
+      {"id": "673024", "name": "นางสาว ชลธิชา เดขุนทด", "dept": "Hub Sorting (EA2)", "role": "Hub Staff"},
+      {"id": "666797", "name": "นาย วรกานต์ ปิ๊บกระโทก", "dept": "Hub Outbound (EA2)", "role": "Hub Staff Leader"},
+      {"id": "658770", "name": "นาย สมบัติ มะหะมาน", "dept": "Hub Inbound (EA2)", "role": "Hub Staff"},
+      {"id": "652285", "name": "นาย กิตติศักดิ์ แสงขาว", "dept": "Hub Inbound (EA2)", "role": "Hub Staff"},
+      {"id": "636337", "name": "นางสาว ณัชชา จันทร์วงษา", "dept": "Hub Inbound (EA2)", "role": "Hub Staff"},
+      {"id": "634601", "name": "นาง สุณัฐฐา ยุทธิปูน", "dept": "Hub Inbound (EA2)", "role": "Hub Staff Leader"},
+      {"id": "626942", "name": "นางสาว ธนพร  ศรีเเก้ว", "dept": "Hub Sorting (EA2)", "role": "Hub Staff"},
+      {"id": "602279", "name": "นางสาว ภัทรปภา ตันวัน", "dept": "Hub Outbound (EA2)", "role": "Hub Staff"},
+      {"id": "602278", "name": "นางสาว ฐาปะนีย์ รัตนคช", "dept": "Hub Outbound (EA2)", "role": "Hub Staff"},
+      {"id": "78525", "name": "นาย นุกูล โพธิศรีดา", "dept": "Mini CS (EA2)", "role": "Mini CS Officer"},
+      {"id": "78524", "name": "นาย สุทธิพงษ์ มุรี", "dept": "Hub Outbound (EA2)", "role": "Hub Staff"},
+      {"id": "74475", "name": "นางสาว มนันญา คำโต", "dept": "25 EA2_HUB-ระยอง", "role": "Hub Quality Control Specialist"},
+      {"id": "73972", "name": "นางสาว รัชณี บุญช่วย", "dept": "Hub Sorting (EA2)", "role": "Hub Staff"},
+      {"id": "73895", "name": "นางสาว ฐิตาภรณ์ อุระเกต", "dept": "Hub Admin (EA2)", "role": "Hub Admin Officer"},
+      {"id": "73640", "name": "นางสาว บียะ เจ๊ะหวัง", "dept": "Hub Outbound (EA2)", "role": "Hub Staff"},
+      {"id": "73516", "name": "นาย ปริญญา โสภา", "dept": "Hub Inbound (EA2)", "role": "Hub Staff"},
+      {"id": "59527", "name": "นางสาว อารียา บุญขุนยัง", "dept": "Hub Outbound (EA2)", "role": "Hub Staff"},
+      {"id": "59528", "name": "นาย พลาพล ลาดเสนา", "dept": "Hub Outbound (EA2)", "role": "Hub Staff"},
+      {"id": "39784", "name": "นาย สุริยา สาระนันท์", "dept": "Hub Outbound (EA2)", "role": "Hub Supervisor"},
+      {"id": "32505", "name": "นางสาว สิริวัณ อุดมลาภ", "dept": "Hub Outbound (EA2)", "role": "Hub Staff"},
+      {"id": "30874", "name": "นางสาว น้ำผึ้ง หมวกผัน", "dept": "Mini CS (EA2)", "role": "Mini CS Specialist"},
+      {"id": "30383", "name": "นาย วีระพงษ์ หาสุวอ", "dept": "25 EA2_HUB-ระยอง", "role": "Hub Manager"}
+    ];
+
+    const STORAGE_KEY = "ea2_checkin_v1";
+    const WINNERS_KEY = "ea2_winners_v1";
+    const GAS_KEY = "ea2_gas_url_v1";
+    const DEVICE_ID_KEY = "ea2_device_id";
+    const DEVICE_LOCKED_ID_KEY = "ea2_device_locked_id";
+    const DEVICE_LOCKED_TIME_KEY = "ea2_device_locked_time";
+    const ADMIN_PIN = "1234";
+
+    function loadJSON(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    // สร้างหรือดึง Device ID ประจำเครื่อง
+    function getOrCreateDeviceId() {
+      let id = localStorage.getItem(DEVICE_ID_KEY);
+      if (!id) {
+        const rand = Math.random().toString(36).substring(2, 8).toUpperCase();
+        id = `DEV-${Date.now().toString(36).toUpperCase()}-${rand}`;
+        localStorage.setItem(DEVICE_ID_KEY, id);
+      }
+      return id;
+    }
+
+    const DEVICE_ID = getOrCreateDeviceId();
+    let checkedIn = loadJSON(STORAGE_KEY, {});
+    let winners = loadJSON(WINNERS_KEY, []);
+    let gasUrl = localStorage.getItem(GAS_KEY) || "";
+    let currentAngle = 0;
+    let isSpinning = false;
+    let qrInstance = null;
+
+    const WHEEL_COLORS = ["#0284c7", "#0d9488", "#4f46e5", "#d97706", "#db2777", "#65a30d", "#7c3aed", "#ea580c"];
+
+    // Custom Modal แทน alert() และ confirm()
+    function showModal({ title = "แจ้งเตือน", message = "", showCancel = false, confirmText = "ตกลง", onConfirm = null }) {
+      const overlay = document.getElementById("modalOverlay");
+      document.getElementById("modalTitle").textContent = title;
+      document.getElementById("modalMessage").textContent = message;
+      const cancelBtn = document.getElementById("modalCancelBtn");
+      const confirmBtn = document.getElementById("modalConfirmBtn");
+      confirmBtn.textContent = confirmText;
+      cancelBtn.classList.toggle("hidden", !showCancel);
+      overlay.classList.remove("hidden");
+      overlay.classList.add("flex");
+      const close = () => {
+        overlay.classList.add("hidden");
+        overlay.classList.remove("flex");
+        confirmBtn.onclick = null;
+        cancelBtn.onclick = null;
+      };
+      cancelBtn.onclick = close;
+      confirmBtn.onclick = () => {
+        close();
+        if (typeof onConfirm === "function") onConfirm();
+      };
+    }
+
+    // คัดลอกข้อความเข้าคลิปบอร์ดแบบรองรับ iFrame (ใช้ document.execCommand)
+    function copyTextToClipboard(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      let ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch (e) {
+        ok = false;
+      }
+      document.body.removeChild(ta);
+      return ok;
+    }
+
+    // สร้าง datalist สำหรับช่องกรอกรหัสพนักงาน
+    const datalist = document.getElementById("empIdList");
+    EMPLOYEES.forEach(e => {
+      const opt = document.createElement("option");
+      opt.value = e.id;
+      opt.label = `${e.name} (${e.dept})`;
+      datalist.appendChild(opt);
+    });
+
+    // จัดการการสลับแท็บ
+    function switchTab(tabName) {
+      document.querySelectorAll(".tab-btn").forEach(b => {
+        const active = b.dataset.tab === tabName;
+        b.className = active
+          ? "tab-btn rounded-xl border border-sky-400 bg-sky-400 px-3.5 py-2 text-sm font-bold text-slate-950 shadow-sm transition active:scale-95"
+          : "tab-btn rounded-xl border border-slate-400/20 bg-slate-800 px-3.5 py-2 text-sm font-semibold text-slate-100 transition hover:bg-slate-700 active:scale-95";
+      });
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+      const target = document.getElementById("tab-" + tabName);
+      if (target) target.classList.remove("hidden");
+      if (tabName === "wheel") resizeCanvas();
+      if (tabName === "qr") ensureQrGenerated();
+    }
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    function findEmployee(id) {
+      return EMPLOYEES.find(e => e.id === String(id).trim());
+    }
+
+    function getEligiblePool() {
+      const exclude = document.getElementById("excludeWinners").checked;
+      const wonIds = new Set(winners.map(w => w.id));
+      return EMPLOYEES.filter(e => checkedIn[e.id] && (!exclude || !wonIds.has(e.id)));
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(checkedIn));
+        localStorage.setItem(WINNERS_KEY, JSON.stringify(winners));
+      } catch (e) {
+        console.warn("Unable to persist state:", e);
+      }
+    }
+
+    function showInlineMsg(el, text, isOk) {
+      el.textContent = text;
+      el.className = isOk
+        ? "mt-3 block rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2.5 text-sm font-medium text-emerald-300"
+        : "mt-3 block rounded-xl border border-red-500/40 bg-red-500/15 px-3.5 py-2.5 text-sm font-medium text-red-300";
+    }
+
+    // ตรวจสอบและแสดงสถานะ Device Lock
+    function renderDeviceLockUI() {
+      const lockedId = localStorage.getItem(DEVICE_LOCKED_ID_KEY);
+      const lockedTime = localStorage.getItem(DEVICE_LOCKED_TIME_KEY) || "-";
+      const banner = document.getElementById("deviceLockBanner");
+      const lockText = document.getElementById("deviceLockText");
+      const input = document.getElementById("empIdInput");
+      const btn = document.getElementById("btnCheckin");
+      const badge = document.getElementById("deviceIdBadge");
+      const adminStatus = document.getElementById("adminDeviceStatus");
+      const adminDevId = document.getElementById("adminDeviceId");
+
+      badge.textContent = `ID: ${DEVICE_ID.slice(-6)}`;
+      adminDevId.textContent = DEVICE_ID;
+
+      if (lockedId) {
+        const emp = findEmployee(lockedId);
+        const empName = emp ? emp.name : "พนักงาน";
+        banner.classList.remove("hidden");
+        lockText.textContent = `เครื่องนี้ถูกใช้เช็คอินไปแล้วในชื่อ ${empName} (${lockedId}) เวลา ${lockedTime} ไม่สามารถใช้เครื่องเดิมเช็คอินรหัสอื่นได้`;
+        input.disabled = true;
+        btn.disabled = true;
+        btn.textContent = "🔒 ล็อกเครื่องนี้แล้ว (1 เครื่อง/1 รหัส)";
+        adminStatus.textContent = `ถูกล็อกโดยรหัส ${lockedId} (${lockedTime})`;
+        adminStatus.className = "font-bold text-amber-300";
+      } else {
+        banner.classList.add("hidden");
+        input.disabled = false;
+        btn.disabled = false;
+        btn.textContent = "ยืนยันการเช็คอิน";
+        adminStatus.textContent = "ยังไม่ถูกล็อก (พร้อมเช็คอิน)";
+        adminStatus.className = "font-bold text-emerald-400";
+      }
+    }
+
+    function renderStats() {
+      document.getElementById("statTotal").textContent = EMPLOYEES.length;
+      document.getElementById("statChecked").textContent = Object.keys(checkedIn).length;
+      document.getElementById("statPool").textContent = getEligiblePool().length;
+      document.getElementById("statWinners").textContent = winners.length;
+    }
+
+    function renderTable() {
+      const q = document.getElementById("searchTable").value.trim().toLowerCase();
+      const filtered = EMPLOYEES.filter(e =>
+        !q ||
+        e.id.toLowerCase().includes(q) ||
+        e.name.toLowerCase().includes(q) ||
+        e.dept.toLowerCase().includes(q) ||
+        e.role.toLowerCase().includes(q)
+      );
+      document.getElementById("tableCountBadge").textContent = `แสดง ${filtered.length} รายการ`;
+      document.getElementById("empTableBody").innerHTML = filtered.map(e => {
+        const time = checkedIn[e.id];
+        return `
+          <tr class="transition hover:bg-slate-700/40">
+            <td class="px-3 py-2.5 font-bold text-slate-100">${e.id}</td>
+            <td class="px-3 py-2.5 text-slate-200">
+              <div>${e.name}</div>
+              <div class="text-xs text-slate-400 sm:hidden">${e.dept}</div>
+            </td>
+            <td class="px-3 py-2.5 text-slate-300 hidden sm:table-cell">${e.dept}</td>
+            <td class="px-3 py-2.5 text-right sm:text-left">
+              ${time
+                ? `<span class="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-bold text-emerald-300">✓ ${time}</span>`
+                : `<span class="inline-flex rounded-full bg-slate-700/80 px-2.5 py-0.5 text-xs font-semibold text-slate-400">ยังไม่เช็คอิน</span>`
+              }
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderWinners() {
+      const tbody = document.getElementById("winnerTableBody");
+      if (winners.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="px-3 py-6 text-center text-sm text-slate-500">ยังไม่มีประวัติผู้ได้รับรางวัล</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = winners.map((w, i) => `
+        <tr class="hover:bg-slate-700/40">
+          <td class="px-3 py-2 text-slate-400">${winners.length - i}</td>
+          <td class="px-3 py-2 font-bold text-yellow-300">${w.id}</td>
+          <td class="px-3 py-2 text-slate-100">${w.name}</td>
+          <td class="px-3 py-2 text-slate-300 hidden sm:table-cell">${w.dept}</td>
+          <td class="px-3 py-2 text-slate-400 text-xs">${w.time}</td>
+        </tr>
+      `).join("");
+    }
+
+    function updateWinnerBanner(win) {
+      const banner = document.getElementById("winnerBanner");
+      if (!win) {
+        banner.innerHTML = `<div class="text-slate-400">ยังไม่มีการสุ่มรางวัล</div>`;
+        return;
+      }
+      banner.innerHTML = `
+        <div class="text-xs sm:text-sm font-semibold text-yellow-300">🎉 ผู้โชคดีได้รับรางวัล</div>
+        <div class="mt-1 text-3xl font-extrabold tracking-wide text-yellow-400">${win.id}</div>
+        <div class="mt-0.5 text-lg font-bold text-slate-100">${win.name}</div>
+        <div class="mt-1 text-sm text-slate-300">${win.dept}</div>
+      `;
+    }
+
+    // ตัวอย่างข้อมูลอัตโนมัติ
+    const empInput = document.getElementById("empIdInput");
+    function updatePreview() {
+      const val = empInput.value.trim();
+      const box = document.getElementById("empPreview");
+      if (!val) {
+        box.innerHTML = `<div class="text-sm text-slate-400">ระบบจะตรวจสอบชื่อ แผนก และตำแหน่งอัตโนมัติเมื่อพิมพ์รหัสพนักงาน</div>`;
+        return;
+      }
+      const emp = findEmployee(val);
+      if (!emp) {
+        box.innerHTML = `<div class="text-sm text-amber-300">⚠️ ไม่พบรหัสพนักงาน "${val}" ในฐานข้อมูล</div>`;
+        return;
+      }
+      const already = checkedIn[emp.id];
+      box.innerHTML = `
+        <div class="text-base font-bold text-slate-100">${emp.name} <span class="text-sky-400">(${emp.id})</span></div>
+        <div class="mt-0.5 text-sm text-slate-300">${emp.dept} • ${emp.role}</div>
+        <div class="mt-2 text-xs font-bold ${already ? "text-red-300" : "text-emerald-400"}">
+          ${already ? "🚫 เช็คอินไปแล้วเมื่อเวลา " + already + " (ห้ามเช็คอินซ้ำ)" : "✅ พร้อมยืนยันการเช็คอิน"}
+        </div>
+      `;
+    }
+    empInput.addEventListener("input", updatePreview);
+
+    // ส่งข้อมูลไปยัง Google Apps Script พร้อม Device ID
+    async function pushToGas(payload) {
+      if (!gasUrl) return;
+      try {
+        await fetch(gasUrl, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...payload, deviceId: DEVICE_ID })
+        });
+      } catch (err) {
+        console.warn("GAS sync failed:", err);
+      }
+    }
+
+    // ยืนยันเช็คอิน (ตรวจ Device Lock และรหัสพนักงานซ้ำ)
+    document.getElementById("btnCheckin").addEventListener("click", async () => {
+      const msg = document.getElementById("checkinMsg");
+      const lockedId = localStorage.getItem(DEVICE_LOCKED_ID_KEY);
+      if (lockedId) {
+        const lockedEmp = findEmployee(lockedId);
+        const lockedTime = localStorage.getItem(DEVICE_LOCKED_TIME_KEY) || "-";
+        return showInlineMsg(
+          msg,
+          `เครื่องนี้ถูกใช้เช็คอินไปแล้วในชื่อ ${lockedEmp ? lockedEmp.name : lockedId} (${lockedId}) เวลา ${lockedTime} ไม่สามารถใช้เครื่องเดิมเช็คอินรหัสอื่นได้`,
+          false
+        );
+      }
+
+      const emp = findEmployee(empInput.value);
+      if (!emp) return showInlineMsg(msg, "กรุณากรอกรหัสพนักงานให้ถูกต้อง", false);
+      if (checkedIn[emp.id]) {
+        return showInlineMsg(msg, `รหัส ${emp.id} (${emp.name}) เช็คอินไปแล้วเมื่อ ${checkedIn[emp.id]} (ห้ามเช็คอินซ้ำ)`, false);
+      }
+
+      const now = new Date().toLocaleTimeString("th-TH", { hour12: false });
+      checkedIn[emp.id] = now;
+      localStorage.setItem(DEVICE_LOCKED_ID_KEY, emp.id);
+      localStorage.setItem(DEVICE_LOCKED_TIME_KEY, now);
+      saveState();
+      renderAll();
+      showInlineMsg(msg, `เช็คอินสำเร็จ: ${emp.name} (${emp.id}) เวลา ${now} (ล็อกเครื่องนี้เรียบร้อย)`, true);
+      empInput.value = "";
+      updatePreview();
+      await pushToGas({ action: "checkin", id: emp.id, name: emp.name, dept: emp.dept, time: now });
+    });
+
+    empInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        document.getElementById("btnCheckin").click();
+      }
+    });
+
+    // จำลองเช็คอิน 10 คน (ไม่ล็อกเครื่องแอดมิน)
+    document.getElementById("btnDemoCheckin").addEventListener("click", () => {
+      const now = new Date().toLocaleTimeString("th-TH", { hour12: false });
+      let added = 0;
+      for (const emp of EMPLOYEES) {
+        if (!checkedIn[emp.id]) {
+          checkedIn[emp.id] = now;
+          added++;
+          if (added >= 10) break;
+        }
+      }
+      saveState();
+      renderAll();
+      showInlineMsg(
+        document.getElementById("checkinMsg"),
+        added > 0 ? `จำลองเช็คอินเพิ่ม ${added} คนเรียบร้อย (ไม่ล็อกเครื่องแอดมิน)` : "พนักงานทุกคนเช็คอินครบทั้ง 45 คนแล้ว",
+        added > 0
+      );
+    });
+
+    // ล้างข้อมูลเช็คอิน
+    document.getElementById("btnResetCheckin").addEventListener("click", () => {
+      showModal({
+        title: "ยืนยันการล้างข้อมูล",
+        message: "คุณต้องการล้างข้อมูลการเช็คอินทั้งหมดใช่หรือไม่?",
+        showCancel: true,
+        confirmText: "ล้างข้อมูล",
+        onConfirm: () => {
+          checkedIn = {};
+          saveState();
+          renderAll();
+          showInlineMsg(document.getElementById("checkinMsg"), "ล้างข้อมูลเช็คอินทั้งหมดแล้ว", true);
+        }
+      });
+    });
+
+    // ส่งออก CSV
+    document.getElementById("btnExportCsv").addEventListener("click", () => {
+      const rows = [["รหัสพนักงาน", "ชื่อ-นามสกุล", "แผนก", "ตำแหน่ง", "สถานะเช็คอิน", "เวลา"]];
+      EMPLOYEES.forEach(e => {
+        const t = checkedIn[e.id] || "";
+        rows.push([e.id, e.name, e.dept, e.role, t ? "เช็คอินแล้ว" : "ยังไม่เช็คอิน", t]);
+      });
+      const csv = "\uFEFF" + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "checkin_ea2.csv";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+
+    // --- ส่วนสร้าง QR Code เช็คอิน ---
+    function getDefaultCheckinUrl() {
+      const base = window.location.href.split("#")[0].split("?")[0];
+      return `${base}?mode=checkin`;
+    }
+
+    const qrUrlInput = document.getElementById("qrUrlInput");
+    qrUrlInput.value = getDefaultCheckinUrl();
+
+    function generateQr(urlText) {
+      const container = document.getElementById("qrContainer");
+      const display = document.getElementById("qrUrlDisplay");
+      const cleanUrl = (urlText || "").trim() || getDefaultCheckinUrl();
+      qrUrlInput.value = cleanUrl;
+      display.textContent = cleanUrl;
+      container.innerHTML = "";
+      if (typeof QRCode !== "undefined") {
+        qrInstance = new QRCode(container, {
+          text: cleanUrl,
+          width: 240,
+          height: 240,
+          colorDark: "#0f172a",
+          colorLight: "#ffffff",
+          correctLevel: QRCode.CorrectLevel.H
+        });
+      } else {
+        container.innerHTML = `<div class="p-4 text-sm text-red-500">ไม่สามารถโหลดไลบรารี QR Code ได้ กรุณาตรวจสอบอินเทอร์เน็ต</div>`;
+      }
+    }
+
+    function ensureQrGenerated() {
+      if (!document.getElementById("qrContainer").hasChildNodes()) {
+        generateQr(qrUrlInput.value);
+      }
+    }
+
+    document.getElementById("btnGenerateQr").addEventListener("click", () => {
+      generateQr(qrUrlInput.value);
+      showInlineMsg(document.getElementById("qrMsg"), "อัปเดต QR Code เรียบร้อยแล้ว", true);
+    });
+
+    document.getElementById("btnResetQrUrl").addEventListener("click", () => {
+      const def = getDefaultCheckinUrl();
+      generateQr(def);
+      showInlineMsg(document.getElementById("qrMsg"), "รีเซ็ตกลับเป็นลิงก์หน้าปัจจุบันแล้ว", true);
+    });
+
+    document.getElementById("btnCopyQrLink").addEventListener("click", () => {
+      const url = qrUrlInput.value.trim() || getDefaultCheckinUrl();
+      const ok = copyTextToClipboard(url);
+      showInlineMsg(document.getElementById("qrMsg"), ok ? "คัดลอกลิงก์เช็คอินแล้ว" : "ไม่สามารถคัดลอกได้ กรุณาคัดลอกด้วยตนเอง", ok);
+    });
+
+    document.getElementById("btnDownloadQr").addEventListener("click", () => {
+      const container = document.getElementById("qrContainer");
+      const img = container.querySelector("img");
+      const canvasEl = container.querySelector("canvas");
+      let dataUrl = "";
+      if (canvasEl) {
+        dataUrl = canvasEl.toDataURL("image/png");
+      } else if (img && img.src) {
+        dataUrl = img.src;
+      }
+      if (!dataUrl) {
+        return showInlineMsg(document.getElementById("qrMsg"), "ยังไม่มี QR Code ให้ดาวน์โหลด", false);
+      }
+      const a = document.createElement("a");
+      a.href = dataUrl;
+      a.download = "qr_checkin_ea2.png";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    });
+
+    document.getElementById("btnPrintQr").addEventListener("click", () => {
+      window.print();
+    });
+
+    // --- ส่วนวงล้อสุ่มรางวัล ---
+    const canvas = document.getElementById("wheelCanvas");
+    const ctx = canvas.getContext("2d");
+
+    function resizeCanvas() {
+      const parent = canvas.parentElement;
+      if (!parent || parent.clientWidth === 0) return;
+      const size = Math.min(parent.clientWidth, 420);
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = size * dpr;
+      canvas.height = size * dpr;
+      canvas.style.width = size + "px";
+      canvas.style.height = size + "px";
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawWheel();
+    }
+
+    function drawWheel() {
+      const size = parseFloat(canvas.style.width) || 360;
+      const cx = size / 2;
+      const cy = size / 2;
+      const r = cx - 8;
+      ctx.clearRect(0, 0, size, size);
+
+      const pool = getEligiblePool();
+      if (pool.length === 0) {
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "bold 16px 'Noto Sans Thai', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("ยังไม่มีผู้เช็คอินในวงล้อ", cx, cy);
+        return;
+      }
+
+      const arc = (Math.PI * 2) / pool.length;
+      pool.forEach((emp, i) => {
+        const start = currentAngle + i * arc;
+        const end = start + arc;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, r, start, end);
+        ctx.closePath();
+        ctx.fillStyle = WHEEL_COLORS[i % WHEEL_COLORS.length];
+        ctx.fill();
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = pool.length > 20 ? 1.5 : 2.5;
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(start + arc / 2);
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#ffffff";
+        const fontSize = pool.length > 30 ? 10 : pool.length > 18 ? 12 : 14;
+        ctx.font = `bold ${fontSize}px Inter, sans-serif`;
+        ctx.fillText(emp.id, r - 12, fontSize / 3);
+        ctx.restore();
+      });
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(24, size * 0.085), 0, Math.PI * 2);
+      ctx.fillStyle = "#0f172a";
+      ctx.fill();
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = "#facc15";
+      ctx.font = `800 ${Math.max(11, size * 0.036)}px Inter, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.fillText("EA2", cx, cy + 5);
+    }
+
+    document.getElementById("btnSpin").addEventListener("click", () => {
+      if (isSpinning) return;
+      const pool = getEligiblePool();
+      if (pool.length === 0) {
+        return showModal({
+          title: "ไม่สามารถสุ่มรางวัลได้",
+          message: "ยังไม่มีรายชื่อพนักงานที่เช็คอินและมีสิทธิ์สุ่ม กรุณาเช็คอินพนักงานก่อนครับ"
+        });
+      }
+
+      isSpinning = true;
+      const arc = (Math.PI * 2) / pool.length;
+      const targetIndex = Math.floor(Math.random() * pool.length);
+      const extraSpins = 6 + Math.floor(Math.random() * 4);
+      const desiredAngle = (Math.PI * 1.5) - (targetIndex * arc + arc / 2);
+      const startAngle = currentAngle;
+      const delta = ((desiredAngle - startAngle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) + extraSpins * Math.PI * 2;
+      const duration = 3800;
+      const t0 = performance.now();
+
+      function animate(now) {
+        const p = Math.min((now - t0) / duration, 1);
+        const ease = 1 - Math.pow(1 - p, 3);
+        currentAngle = startAngle + delta * ease;
+        drawWheel();
+        if (p < 1) {
+          requestAnimationFrame(animate);
+        } else {
+          currentAngle %= Math.PI * 2;
+          isSpinning = false;
+          const win = pool[targetIndex];
+          const time = new Date().toLocaleTimeString("th-TH", { hour12: false });
+          const winnerObj = { id: win.id, name: win.name, dept: win.dept, time };
+          winners.unshift(winnerObj);
+          saveState();
+          updateWinnerBanner(winnerObj);
+          renderAll();
+          pushToGas({ action: "winner", ...winnerObj });
+        }
+      }
+      requestAnimationFrame(animate);
+    });
+
+    document.getElementById("excludeWinners").addEventListener("change", () => {
+      renderStats();
+      drawWheel();
+    });
+
+    document.getElementById("btnResetWinners").addEventListener("click", () => {
+      showModal({
+        title: "รีเซ็ตประวัติผู้ชนะ",
+        message: "คุณต้องการล้างประวัติผู้ได้รับรางวัลทั้งหมดใช่หรือไม่?",
+        showCancel: true,
+        confirmText: "รีเซ็ต",
+        onConfirm: () => {
+          winners = [];
+          saveState();
+          updateWinnerBanner(null);
+          renderAll();
+        }
+      });
+    });
+
+    // --- ตั้งค่า / ปลดล็อกเครื่องแอดมิน / Google Sheets Sync ---
+    document.getElementById("btnUnlockDevice").addEventListener("click", () => {
+      const pin = document.getElementById("adminPinInput").value.trim();
+      const msg = document.getElementById("unlockMsg");
+      if (pin !== ADMIN_PIN) {
+        return showInlineMsg(msg, "รหัสผ่านแอดมินไม่ถูกต้อง (ค่าเริ่มต้นคือ 1234)", false);
+      }
+      localStorage.removeItem(DEVICE_LOCKED_ID_KEY);
+      localStorage.removeItem(DEVICE_LOCKED_TIME_KEY);
+      document.getElementById("adminPinInput").value = "";
+      renderDeviceLockUI();
+      showInlineMsg(msg, "ปลดล็อกเครื่องนี้เรียบร้อยแล้ว สามารถเช็คอินทดสอบรหัสใหม่ได้", true);
+    });
+
+    const gasInput = document.getElementById("gasUrl");
+    gasInput.value = gasUrl;
+
+    document.getElementById("btnSaveGas").addEventListener("click", () => {
+      gasUrl = gasInput.value.trim();
+      localStorage.setItem(GAS_KEY, gasUrl);
+      showInlineMsg(document.getElementById("gasMsg"), "บันทึก Google Apps Script URL เรียบร้อยแล้ว", true);
+    });
+
+    document.getElementById("btnSyncGas").addEventListener("click", async () => {
+      const msg = document.getElementById("gasMsg");
+      if (!gasUrl) return showInlineMsg(msg, "กรุณาวาง Google Apps Script Web App URL ก่อนดึงข้อมูล", false);
+      try {
+        const res = await fetch(gasUrl);
+        if (!res.ok) throw new Error("Network error");
+        const data = await res.json();
+        if (data.checkedIn && typeof data.checkedIn === "object") checkedIn = data.checkedIn;
+        if (Array.isArray(data.winners)) {
+          winners = data.winners;
+          updateWinnerBanner(winners[0] || null);
+        }
+        saveState();
+        renderAll();
+        showInlineMsg(msg, "ซิงค์ข้อมูลล่าสุดจาก Google Sheets สำเร็จ", true);
+      } catch (err) {
+        showInlineMsg(msg, "ไม่สามารถดึงข้อมูลได้ กรุณาตรวจสอบ URL และสิทธิ์ Web App (Anyone)", false);
+      }
+    });
+
+    document.getElementById("btnCopyGasCode").addEventListener("click", () => {
+      const code = document.getElementById("gasCodeBlock").textContent;
+      const ok = copyTextToClipboard(code);
+      showInlineMsg(document.getElementById("gasMsg"), ok ? "คัดลอกโค้ด Google Apps Script แล้ว" : "ไม่สามารถคัดลอกโค้ดได้", ok);
+    });
+
+    document.getElementById("searchTable").addEventListener("input", renderTable);
+    window.addEventListener("resize", () => {
+      if (!document.getElementById("tab-wheel").classList.contains("hidden")) {
+        resizeCanvas();
+      }
+    });
+
+    function renderAll() {
+      renderDeviceLockUI();
+      renderStats();
+      renderTable();
+      renderWinners();
+      drawWheel();
+    }
+
+    window.onload = function () {
+      if (winners.length > 0) updateWinnerBanner(winners[0]);
+      // ตรวจสอบพารามิเตอร์ URL หากสแกน QR เข้ามาด้วย ?mode=checkin หรือ ?tab=checkin ให้เปิดหน้าเช็คอินทันที
+      const params = new URLSearchParams(window.location.search);
+      const mode = params.get("mode") || params.get("tab");
+      if (mode === "qr" || mode === "wheel" || mode === "settings" || mode === "checkin") {
+        switchTab(mode);
+      }
+      renderAll();
+    };
+  </script>
+</body>
+</html>
